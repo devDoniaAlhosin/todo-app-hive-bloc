@@ -11,13 +11,13 @@ This repo uses **one branch per lecture flow**. Checkout the branch that matches
 | Branch | Session / Week | What it teaches |
 |--------|----------------|-----------------|
 | `master` | Baseline app | Hive + **Bloc** + polished Focus Studio UI |
-| `lecture-31-todo-status-ui` | Session 31 (after NoSQL) | Model + **HiveHelper** + Controller + UI + statuses |
+| `lecture-31-hive-todo` | Session 31 (after NoSQL) | Model + **HiveHelper** + Controller + UI + statuses |
 | `lecture-33-week-17-api-todo` | Session 33 / Week 17 | **Real API calling** (`http` + JSONPlaceholder) |
 
 ```bash
 # Examples
 git checkout master
-git checkout lecture-31-todo-status-ui
+git checkout lecture-31-hive-todo
 git checkout lecture-33-week-17-api-todo
 ```
 
