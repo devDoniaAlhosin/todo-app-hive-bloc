@@ -18,6 +18,32 @@ class TodoScreen extends StatefulWidget {
 class _TodoScreenState extends State<TodoScreen> {
   TodoController get controller => widget.controller;
 
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_onControllerUpdate);
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_onControllerUpdate);
+    super.dispose();
+  }
+
+  void _onControllerUpdate() {
+    final message = controller.actionMessage;
+    if (message == null || !mounted) return;
+    controller.clearActionMessage();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
   Future<void> _openAddDialog() async {
     final result = await showDialog<({String title, TodoStatus status})>(
       context: context,
@@ -117,9 +143,13 @@ class _TodoScreenState extends State<TodoScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          controller.todos.isEmpty
-                              ? 'Plan your day. Add your first task.'
-                              : '${controller.doneCount} of ${controller.todos.length} completed',
+                          controller.isLoading
+                              ? 'Loading page ${controller.currentPage}…'
+                              : controller.todos.isEmpty
+                                  ? 'Plan your day. Add your first task.'
+                                  : '${controller.doneCount} done on this page'
+                                      ' · Page ${controller.currentPage}/${controller.totalPages}'
+                                      ' · ${controller.total} total',
                           style: GoogleFonts.plusJakartaSans(
                             color: Colors.white.withValues(alpha: 0.78),
                             fontSize: 14,
@@ -166,17 +196,28 @@ class _TodoScreenState extends State<TodoScreen> {
                           top: Radius.circular(28),
                         ),
                       ),
-                      child: _buildBody(),
+                      child: Column(
+                        children: [
+                          Expanded(child: _buildBody()),
+                          // One footer row: pagination + Add together.
+                          _PageControls(
+                            currentPage: controller.currentPage,
+                            totalPages: controller.totalPages,
+                            isLoading: controller.isLoading,
+                            canGoPrevious: controller.canGoPrevious,
+                            canGoNext: controller.canGoNext,
+                            showPagination: controller.showPagination,
+                            onPrevious: controller.previousPage,
+                            onNext: controller.nextPage,
+                            onAdd: _openAddDialog,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: _openAddDialog,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add task'),
           ),
         );
       },
@@ -184,19 +225,27 @@ class _TodoScreenState extends State<TodoScreen> {
   }
 
   Widget _buildBody() {
-    if (controller.isLoading && controller.todos.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+    // Lazy-loading skeleton while fetching a page (4 placeholder cards).
+    if (controller.isLoading) {
+      return const _TodoSkeletonList(count: 4);
     }
 
     if (controller.errorMessage != null && controller.todos.isEmpty) {
+      final isNetwork = controller.hasNetworkError;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Icon(
+                isNetwork ? Icons.wifi_off_rounded : Icons.error_outline_rounded,
+                size: 48,
+                color: AppColors.coral,
+              ),
+              const SizedBox(height: 16),
               Text(
-                'Could not load todos',
+                isNetwork ? 'No internet connection' : 'Could not load todos',
                 style: GoogleFonts.plusJakartaSans(
                   fontWeight: FontWeight.w700,
                   fontSize: 18,
@@ -225,14 +274,14 @@ class _TodoScreenState extends State<TodoScreen> {
 
     if (controller.todos.isEmpty) {
       return RefreshIndicator(
-        onRefresh: () => controller.loadTodos(silent: true),
+        onRefresh: controller.loadTodos,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
             SizedBox(height: 120),
             _EmptyState(
               title: 'No todos yet',
-              subtitle: 'Tap + to capture your next task.',
+              subtitle: 'Nothing came back from the API.\nTap + to add one, or pull to refresh.',
             ),
           ],
         ),
@@ -242,7 +291,7 @@ class _TodoScreenState extends State<TodoScreen> {
     final visible = controller.visibleTodos;
     if (visible.isEmpty) {
       return RefreshIndicator(
-        onRefresh: () => controller.loadTodos(silent: true),
+        onRefresh: controller.loadTodos,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
@@ -257,10 +306,10 @@ class _TodoScreenState extends State<TodoScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: () => controller.loadTodos(silent: true),
+      onRefresh: () => controller.loadTodos(page: controller.currentPage),
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 100),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
         itemCount: visible.length,
         itemBuilder: (context, index) {
           final todo = visible[index];
@@ -272,6 +321,229 @@ class _TodoScreenState extends State<TodoScreen> {
             onStatusTap: () => _pickStatus(todo),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Pulsing skeleton placeholders shown while a page is loading.
+class _TodoSkeletonList extends StatefulWidget {
+  final int count;
+
+  const _TodoSkeletonList({required this.count});
+
+  @override
+  State<_TodoSkeletonList> createState() => _TodoSkeletonListState();
+}
+
+class _TodoSkeletonListState extends State<_TodoSkeletonList>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, _) {
+        final opacity = 0.35 + (_pulse.value * 0.4);
+        return ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+          itemCount: widget.count,
+          itemBuilder: (context, index) => _SkeletonCard(opacity: opacity),
+        );
+      },
+    );
+  }
+}
+
+class _SkeletonCard extends StatelessWidget {
+  final double opacity;
+
+  const _SkeletonCard({required this.opacity});
+
+  @override
+  Widget build(BuildContext context) {
+    final base = AppColors.mistDeep.withValues(alpha: opacity);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 5,
+            height: 56,
+            decoration: BoxDecoration(
+              color: base,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              color: base,
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  height: 14,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: base,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  height: 14,
+                  width: 160,
+                  decoration: BoxDecoration(
+                    color: base,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  height: 24,
+                  width: 78,
+                  decoration: BoxDecoration(
+                    color: base,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: base,
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PageControls extends StatelessWidget {
+  final int currentPage;
+  final int totalPages;
+  final bool isLoading;
+  final bool canGoPrevious;
+  final bool canGoNext;
+  final bool showPagination;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+  final VoidCallback onAdd;
+
+  const _PageControls({
+    required this.currentPage,
+    required this.totalPages,
+    required this.isLoading,
+    required this.canGoPrevious,
+    required this.canGoNext,
+    required this.showPagination,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onAdd,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final prevEnabled = canGoPrevious && !isLoading;
+    final nextEnabled = canGoNext && !isLoading;
+
+    return Material(
+      color: Colors.white,
+      elevation: 6,
+      shadowColor: Colors.black26,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 10, 12, 10),
+          child: Row(
+            children: [
+              if (showPagination) ...[
+                IconButton.filledTonal(
+                  onPressed: prevEnabled ? onPrevious : null,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                  tooltip: 'Previous page',
+                ),
+                Expanded(
+                  child: Text(
+                    'Page $currentPage of $totalPages',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                IconButton.filledTonal(
+                  onPressed: nextEnabled ? onNext : null,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                  tooltip: 'Next page',
+                ),
+                const SizedBox(width: 8),
+              ] else
+                const Spacer(),
+              FilledButton.icon(
+                onPressed: onAdd,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.coral,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: Text(
+                  'Add',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -7,25 +7,39 @@ Flutter todo app that loads **real todo data from a public REST API**, using the
 **Branch:** `lecture-33-week-17-api-todo`  
 **Repository:** https://github.com/devDoniaAlhosin/todo-app-hive-bloc.git
 
+## Screenshots
+
+Screenshots are stored in [`screenshots/`](screenshots/).
+
+### API pagination (4 per page)
+![API todos with page controls](screenshots/04_api_pagination_page.png)
+
 ## Session goal
 
 After local NoSQL (Hive), this lecture moves to **network calls**:
 
 1. Fetch a list of todos from a real API  
 2. Create / update / delete through HTTP  
-3. Keep UI free of HTTP code (all calls live in the service helper)
+3. Paginate by **pages** with `limit` + `skip` (Prev / Next)  
+4. Handle empty list + network failures gracefully  
+5. Keep UI free of HTTP code (all calls live in the service helper)
 
-## Real API
+## Real API (DummyJSON)
 
 | Item | Value |
 |------|--------|
-| API | [JSONPlaceholder](https://jsonplaceholder.typicode.com/) |
-| Endpoint | `GET/POST https://jsonplaceholder.typicode.com/todos` |
-| Update | `PATCH https://jsonplaceholder.typicode.com/todos/{id}` |
-| Delete | `DELETE https://jsonplaceholder.typicode.com/todos/{id}` |
+| Docs | [dummyjson.com/docs/todos](https://dummyjson.com/docs/todos) |
+| List (page) | `GET /todos?limit=4&skip=0` |
+| Create | `POST /todos/add` |
+| Update | `PUT /todos/{id}` |
+| Delete | `DELETE /todos/{id}` |
 | Package | `http` |
 
-> JSONPlaceholder returns **real GET data**. POST / PATCH / DELETE respond with success but do **not** permanently store changes (demo API). The app still updates the on-screen list after each successful call.
+Pagination response shape:
+
+```json
+{ "todos": [...], "total": 254, "skip": 0, "limit": 4 }
+```
 
 ## Architecture
 
@@ -33,67 +47,46 @@ After local NoSQL (Hive), this lecture moves to **network calls**:
 UI (TodoScreen)
   → TodoController
     → ApiHelper (service)
-      → JSONPlaceholder HTTP API
-        → TodoModel
+      → DummyJSON HTTP API
+        → TodoModel / TodoPage
 ```
 
 | Layer | File | Role |
 |-------|------|------|
-| Model | `lib/models/todo_model.dart` | `fromApi` / `toApiBody` |
-| Service / Helper | `lib/service/api_helper.dart` | GET / POST / PATCH / DELETE |
-| Controller | `lib/controllers/todo_controller.dart` | Load, add, status, delete; notifies UI |
-| UI | `lib/screens/todo_screen.dart` | Screens + dialogs only |
+| Model | `lib/models/todo_model.dart` | `fromApi` |
+| Page | `lib/models/todo_page.dart` | `todos`, `total`, `skip`, `limit` |
+| Service | `lib/service/api_helper.dart` | GET (paged) / POST / PUT / DELETE + network errors |
+| Controller | `lib/controllers/todo_controller.dart` | Load page, next/previous, CRUD, filters |
+| UI | `lib/screens/todo_screen.dart` | Page controls + empty / offline states |
 
-### How `id` is handled
+## Pagination (by pages)
 
-- User types **title** (+ picks status)  
-- API response provides **`id`**  
-- App never asks the user for an id  
+- Page size: **4** todos per page
+- Page `N` uses `skip = (N - 1) * 4` and `limit = 4`
+- List shows the current 4 items, then the pagination bar appears (when `total > 4`)
+- Bottom bar: **Previous** · `Page X of Y` · **Next**
+- Lazy-loading **skeleton** cards pulse while each page is fetching
+- No infinite scroll / load-more
 
-### Status mapping
+## Empty & error handling
 
-JSONPlaceholder only has `completed` (bool):
-
-| API `completed` | App status |
-|-----------------|------------|
-| `false` | Pending (or In Progress while editing in-app) |
-| `true` | Done |
+| Case | UI |
+|------|----|
+| Loading first page | Spinner |
+| No internet / DNS / timeout | Offline icon + friendly message + **Retry** |
+| Other API failure | Error message + **Retry** |
+| API returned 0 todos | Empty state + pull to refresh |
+| Filter has no matches | “Nothing here” |
+| Action failed (add/update/delete/page change) | SnackBar |
 
 ## Features
 
-- Load real todos from the API on startup  
+- Real DummyJSON todos on startup  
+- Page-based pagination (`limit` / `skip`)  
 - Pull to refresh  
-- Add todo (POST)  
-- Change status / toggle complete (PATCH)  
-- Delete todo (DELETE)  
+- Add / update status / delete  
 - Filters: All / Pending / In Progress / Done  
-- Retry button if the first load fails  
 - Focus Studio UI  
-
-## Project structure
-
-```
-lib/
-  main.dart
-  models/
-    todo_model.dart
-    todo_status.dart
-  service/
-    api_helper.dart
-  controllers/
-    todo_controller.dart
-  screens/
-    todo_screen.dart
-  theme/
-    app_colors.dart
-    app_theme.dart
-```
-
-## Tech stack
-
-- Flutter  
-- `http` (REST calls)  
-- google_fonts (Plus Jakarta Sans)  
 
 ## Getting started
 
@@ -103,9 +96,7 @@ flutter pub get
 flutter run
 ```
 
-Needs internet permission (already set in `AndroidManifest.xml`).
-
-Tests:
+Needs internet (`AndroidManifest` already has `INTERNET`).
 
 ```bash
 flutter test
@@ -113,12 +104,12 @@ flutter test
 
 ## How to use
 
-1. Launch — app fetches todos from JSONPlaceholder.  
-2. Pull down to refresh.  
-3. Tap **Add task** to POST a new todo.  
-4. Use status filters / badges / checkbox as usual.  
-5. Delete removes the item via DELETE + local list update.  
+1. Launch — page 1 loads from DummyJSON.  
+2. Use **Previous / Next** to change pages.  
+3. Pull down to refresh the current page.  
+4. If offline, tap **Retry** after reconnecting.  
+5. Add / toggle / delete as usual.  
 
 ## Related branches
 
-See `master` README for the full lecture-branch map (Hive Session 31 → API Session 33).
+See `master` README for the lecture-branch map.

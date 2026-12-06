@@ -15,19 +15,22 @@ class TodoModel {
 
   bool get isCompleted => status == TodoStatus.done;
 
-  /// JSONPlaceholder shape: `{ id, title, completed, userId }`
+  /// DummyJSON shape: `{ id, todo, completed, userId }`
   factory TodoModel.fromApi(Map<String, dynamic> json) {
     final completed = json['completed'] == true;
+    final title = json['todo']?.toString() ??
+        json['title']?.toString() ??
+        '';
     return TodoModel(
       id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}'),
-      title: json['title']?.toString() ?? '',
+      title: title,
       status: completed ? TodoStatus.done : TodoStatus.pending,
     );
   }
 
   Map<String, dynamic> toApiBody() {
     return {
-      'title': title,
+      'todo': title,
       'completed': status == TodoStatus.done,
       'userId': 1,
     };
