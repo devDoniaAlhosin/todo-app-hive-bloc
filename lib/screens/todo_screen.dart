@@ -192,42 +192,87 @@ class _TodoScreenState extends State<TodoScreen> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
-            controller.errorMessage!,
-            textAlign: TextAlign.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Could not load todos',
+                style: GoogleFonts.plusJakartaSans(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                controller.errorMessage!,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.plusJakartaSans(
+                  color: AppColors.inkSoft,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => controller.loadTodos(),
+                child: const Text('Retry'),
+              ),
+            ],
           ),
         ),
       );
     }
 
     if (controller.todos.isEmpty) {
-      return const _EmptyState(
-        title: 'No todos yet',
-        subtitle: 'Tap + to capture your next task.',
+      return RefreshIndicator(
+        onRefresh: () => controller.loadTodos(silent: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 120),
+            _EmptyState(
+              title: 'No todos yet',
+              subtitle: 'Tap + to capture your next task.',
+            ),
+          ],
+        ),
       );
     }
 
     final visible = controller.visibleTodos;
     if (visible.isEmpty) {
-      return const _EmptyState(
-        title: 'Nothing here',
-        subtitle: 'No todos match this status filter.',
+      return RefreshIndicator(
+        onRefresh: () => controller.loadTodos(silent: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 120),
+            _EmptyState(
+              title: 'Nothing here',
+              subtitle: 'No todos match this status filter.',
+            ),
+          ],
+        ),
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 100),
-      itemCount: visible.length,
-      itemBuilder: (context, index) {
-        final todo = visible[index];
-        return _TodoCard(
-          key: ValueKey('${todo.id}-${todo.status}'),
-          todo: todo,
-          onToggle: () => controller.toggleTodo(todo),
-          onDelete: () => controller.deleteTodo(todo),
-          onStatusTap: () => _pickStatus(todo),
-        );
-      },
+    return RefreshIndicator(
+      onRefresh: () => controller.loadTodos(silent: true),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 100),
+        itemCount: visible.length,
+        itemBuilder: (context, index) {
+          final todo = visible[index];
+          return _TodoCard(
+            key: ValueKey('${todo.id}-${todo.status}'),
+            todo: todo,
+            onToggle: () => controller.toggleTodo(todo),
+            onDelete: () => controller.deleteTodo(todo),
+            onStatusTap: () => _pickStatus(todo),
+          );
+        },
+      ),
     );
   }
 }

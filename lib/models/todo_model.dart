@@ -1,7 +1,7 @@
 import 'todo_status.dart';
 
-/// Todo model — Session 31 lecture style (Map ↔ Hive).
-/// [id] is never entered by the user; Hive assigns it on save.
+/// Todo model — Session 33 maps API JSON ↔ app model.
+/// [id] is never entered by the user; the API assigns it.
 class TodoModel {
   final int? id;
   final String title;
@@ -15,24 +15,22 @@ class TodoModel {
 
   bool get isCompleted => status == TodoStatus.done;
 
-  Map<String, dynamic> toMap() {
-    return {
-      'title': title,
-      'status': status.storageValue,
-      'isCompleted': isCompleted,
-    };
+  /// JSONPlaceholder shape: `{ id, title, completed, userId }`
+  factory TodoModel.fromApi(Map<String, dynamic> json) {
+    final completed = json['completed'] == true;
+    return TodoModel(
+      id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}'),
+      title: json['title']?.toString() ?? '',
+      status: completed ? TodoStatus.done : TodoStatus.pending,
+    );
   }
 
-  factory TodoModel.fromMap(int key, Map<dynamic, dynamic> map) {
-    final isCompleted = map['isCompleted'] == true;
-    return TodoModel(
-      id: key,
-      title: map['title']?.toString() ?? '',
-      status: TodoStatusX.fromStorage(
-        map['status'],
-        isCompleted: isCompleted,
-      ),
-    );
+  Map<String, dynamic> toApiBody() {
+    return {
+      'title': title,
+      'completed': status == TodoStatus.done,
+      'userId': 1,
+    };
   }
 
   TodoModel copyWith({

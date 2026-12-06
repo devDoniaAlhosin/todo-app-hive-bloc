@@ -2,15 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'controllers/todo_controller.dart';
 import 'screens/todo_screen.dart';
-import 'service/hive_helper.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Session 31: init Hive + open box inside the helper/service layer.
-  await HiveHelper.init();
-
+  // Session 33: load real todos from the API via the controller → ApiHelper.
   final controller = TodoController();
   await controller.loadTodos();
 

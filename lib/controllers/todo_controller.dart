@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import '../models/todo_model.dart';
 import '../models/todo_status.dart';
-import '../service/hive_helper.dart';
+import '../service/api_helper.dart';
 
-/// Session 31 — Controller (brain between UI and HiveHelper).
+/// Session 33 — Controller (brain between UI and ApiHelper).
 class TodoController extends ChangeNotifier {
   List<TodoModel> todos = [];
   TodoStatus? filter;
@@ -29,7 +29,7 @@ class TodoController extends ChangeNotifier {
       notifyListeners();
     }
     try {
-      todos = await HiveHelper.getTodoModels();
+      todos = await ApiHelper.getTodos();
       errorMessage = null;
     } catch (e) {
       errorMessage = e.toString();
@@ -44,7 +44,7 @@ class TodoController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// User enters title + status. Id is created by Hive.
+  /// User enters title + status. Id comes from the API response.
   Future<void> addTodo(
     String title, {
     TodoStatus status = TodoStatus.pending,
@@ -52,10 +52,11 @@ class TodoController extends ChangeNotifier {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return;
     try {
-      final todo = TodoModel(title: trimmed, status: status);
-      await HiveHelper.addTodo(todo.toMap());
+      final created = await ApiHelper.addTodo(title: trimmed, status: status);
+      todos = [created, ...todos];
       _revealAfterStatusChange(status);
-      await loadTodos(silent: true);
+      errorMessage = null;
+      notifyListeners();
     } catch (e) {
       errorMessage = e.toString();
       notifyListeners();
@@ -66,10 +67,11 @@ class TodoController extends ChangeNotifier {
     final id = todo.id;
     if (id == null) return;
     try {
-      final updated = todo.copyWith(status: status);
-      await HiveHelper.updateTodo(id, updated.toMap());
+      final updated = await ApiHelper.updateTodo(todo.copyWith(status: status));
+      todos = todos.map((t) => t.id == id ? updated : t).toList();
       _revealAfterStatusChange(status);
-      await loadTodos(silent: true);
+      errorMessage = null;
+      notifyListeners();
     } catch (e) {
       errorMessage = e.toString();
       notifyListeners();
@@ -87,15 +89,16 @@ class TodoController extends ChangeNotifier {
     final id = todo.id;
     if (id == null) return;
     try {
-      await HiveHelper.deleteTodo(id);
-      await loadTodos(silent: true);
+      await ApiHelper.deleteTodo(id);
+      todos = todos.where((t) => t.id != id).toList();
+      errorMessage = null;
+      notifyListeners();
     } catch (e) {
       errorMessage = e.toString();
       notifyListeners();
     }
   }
 
-  /// Keep the updated task visible (jump to All if filter would hide it).
   void _revealAfterStatusChange(TodoStatus newStatus) {
     if (filter != null && filter != newStatus) {
       filter = null;
