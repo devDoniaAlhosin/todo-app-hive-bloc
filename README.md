@@ -4,6 +4,26 @@ A Flutter todo app with **Hive** local persistence, **flutter_bloc** state manag
 
 **Repository:** https://github.com/devDoniaAlhosin/todo-app-hive-bloc.git
 
+## Lecture branches
+
+This repo uses **one branch per lecture flow**. Checkout the branch that matches the session you are studying:
+
+| Branch | Session / Week | What it teaches |
+|--------|----------------|-----------------|
+| `master` | Baseline app | Hive + **Bloc** + polished Focus Studio UI |
+| `lecture-31-hive-todo` | Session 31 (after NoSQL) | Model + **HiveHelper** + Controller + UI (Maps / Hive keys) |
+| `lecture-31-todo-status-ui` | Session 31 (UI polish) | Same lecture architecture + status filters / badges |
+| `lecture-33-week-17-api-todo` | Session 33 / Week 17 | **Real API calling** (`http` + JSONPlaceholder) |
+
+```bash
+# Examples
+git checkout master
+git checkout lecture-31-todo-status-ui
+git checkout lecture-33-week-17-api-todo
+```
+
+Each branch keeps its own README with the lecture-specific architecture and how to run it.
+
 ## Screenshots
 
 Screenshots are stored in [`screenshots/`](screenshots/).
