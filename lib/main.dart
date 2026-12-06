@@ -25,7 +25,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Focus Todos · Lecture 31',
+      title: 'Focus Todos',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       home: TodoScreen(controller: controller),
